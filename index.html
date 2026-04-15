@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>O ECO DO SILÊNCIO | Horror Quiz</title>
+    <style>
+        :root {
+            --blood: #660000;
+            --neon-red: #ff0000;
+            --bg: #0a0a0a;
+            --text: #d1d1d1;
+        }
+
+        body {
+            background-color: #000;
+            color: var(--text);
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-image: radial-gradient(circle, #1a0000 0%, #000 80%);
+        }
+
+        #game-box {
+            width: 90%;
+            max-width: 700px;
+            background: rgba(5, 5, 5, 0.95);
+            border: 1px solid var(--blood);
+            box-shadow: 0 0 30px rgba(102, 0, 0, 0.5);
+            padding: 25px;
+            position: relative;
+        }
+
+        h1 { color: var(--neon-red); text-align: center; letter-spacing: 4px; text-shadow: 0 0 10px #f00; }
+        
+        .stats-bar {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px;
+            border-bottom: 1px solid var(--blood);
+            margin-bottom: 20px;
+            font-size: 0.85rem;
+        }
+
+        #timer { color: #ffae00; font-weight: bold; font-size: 1.2rem; }
+
+        .question-area {
+            max-height: 450px;
+            overflow-y: auto;
+            padding-right: 15px;
+            margin-bottom: 20px;
+        }
+
+        .q-card {
+            background: #111;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-left: 3px solid var(--blood);
+        }
+
+        input[type="text"] {
+            width: 100%;
+            background: #000;
+            border: 1px solid #333;
+            color: #fff;
+            padding: 10px;
+            margin-top: 10px;
+            box-sizing: border-box;
+            outline: none;
+        }
+
+        button {
+            background: var(--blood);
+            color: #fff;
+            border: none;
+            padding: 12px 20px;
+            cursor: pointer;
+            width: 100%;
+            font-weight: bold;
+            text-transform: uppercase;
+            transition: 0.3s;
+            margin-bottom: 5px;
+        }
+
+        button:hover { background: var(--neon-red); box-shadow: 0 0 10px var(--neon-red); }
+
+        .shop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 20px; }
+        .item { border: 1px solid #222; padding: 10px; text-align: center; background: #080808; }
+
+        .hidden { display: none; }
+        
+        #audio-controls {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            cursor: pointer;
+            font-size: 20px;
+            opacity: 0.5;
+        }
+    </style>
+</head>
+<body>
+
+<audio id="bg-music" loop>
+    <source src="https://www.chosic.com/wp-content/uploads/2021/07/The-Ice-Giants.mp3" type="audio/mpeg">
+</audio>
+
+<div id="game-box">
+    <div id="audio-controls" onclick="toggleMusic()">🔈</div>
+
+    <div id="screen-menu">
+        <h1>O ECO DO SILÊNCIO</h1>
+        <div class="stats-bar">
+            <span>PONTOS: <b id="menu-pts">0</b></span>
+            <span>CHECKPOINT: <b id="menu-ckpt">Nível 1</b></span>
+        </div>
+        <button onclick="startJourney()">INICIAR JORNADA</button>
+        <div class="shop-grid">
+            <div class="item">
+                <small>👁️ VISÃO DE ÁGUIA</small><br>
+                <button onclick="buy(1)" style="padding: 5px; margin-top: 5px;">500 PTS</button>
+            </div>
+            <div class="item">
+                <small>⏳ AMPULHETA</small><br>
+                <button onclick="buy(2)" style="padding: 5px; margin-top: 5px;">800 PTS</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="screen-quiz" class="hidden">
+        <div class="stats-bar">
+            <span>NÍVEL: <b id="lvl-num">1</b></span>
+            <span id="timer">01:00</span>
+        </div>
+        <div id="question-list" class="question-area"></div>
+        <button onclick="validate()">ENVIAR RESPOSTAS</button>
+    </div>
+
+    <div id="screen-over" class="hidden" style="text-align: center;">
+        <h1 style="font-size: 3rem;">VOCÊ MORREU</h1>
+        <p id="death-reason">A escuridão foi mais rápida.</p>
+        <button onclick="showScreen('screen-menu'); updateUI();">RECORRER AO CHECKPOINT</button>
+    </div>
+</div>
+
+<script>
+    let pts = parseInt(localStorage.getItem('pts')) || 0;
+    let checkpoint = parseInt(localStorage.getItem('ckpt')) || 1;
+    let currentLvl = checkpoint;
+    let time = 0;
+    let timerId;
+    let bonusTime = 0;
+    let skipActive = false;
+    const music = document.getElementById('bg-music');
+
+    const bank = [
+        {q: "Pés virados para trás?", a: "curupira"},
+        {q: "Quantas notas no Slender Man?", a: "8"},
+        {q: "Nome da boneca real (Annabelle)?", a: "raggedy ann"},
+        {q: "Vilão que aparece no espelho 3x?", a: "candyman"},
+        {q: "Animal preto do azar?", a: "gato"},
+        {q: "Lenda urbana do banheiro?", a: "loira do banheiro"},
+        {q: "Cena do chuveiro é de qual filme?", a: "psicose"},
+        {q: "Vilão de Nightmare on Elm Street?", a: "freddy krueger"},
+        {q: "Cidade fantasma dos jogos?", a: "silent hill"},
+        {q: "Pennywise oferece o que?", a: "balao"}
+    ];
+
+    function toggleMusic() {
+        if (music.paused) {
+            music.play();
+            document.getElementById('audio-controls').innerText = "🔊";
+        } else {
+            music.pause();
+            document.getElementById('audio-controls').innerText = "🔈";
+        }
+    }
+
+    function startJourney() {
+        music.play().catch(() => console.log("Áudio aguardando interação"));
+        showScreen('screen-quiz'); 
+        startLevel();
+    }
+
+    function updateUI() {
+        document.getElementById('menu-pts').innerText = pts;
+        document.getElementById('menu-ckpt').innerText = "Nível " + checkpoint;
+        currentLvl = checkpoint;
+    }
+
+    function showScreen(id) {
+        ['screen-menu', 'screen-quiz', 'screen-over'].forEach(s => {
+            document.getElementById(s).classList.add('hidden');
+        });
+        document.getElementById(id).classList.remove('hidden');
+    }
+
+    function startLevel() {
+        const list = document.getElementById('question-list');
+        list.innerHTML = "";
+        document.getElementById('lvl-num').innerText = currentLvl;
+        
+        let qty = currentLvl * 5;
+        time = (currentLvl * 60) + bonusTime;
+        bonusTime = 0;
+
+        for(let i=0; i < qty; i++) {
+            let data = bank[i % bank.length];
+            list.innerHTML += `
+                <div class="q-card">
+                    <label>${i+1}. ${data.q}</label>
+                    <input type="text" class="ans" data-correct="${data.a}">
+                </div>
+            `;
+        }
+
+        if(skipActive) {
+            let firstInput = document.querySelector('.ans');
+            if(firstInput) firstInput.value = firstInput.dataset.correct;
+            skipActive = false;
+        }
+
+        runTimer();
+    }
+
+    function runTimer() {
+        clearInterval(timerId);
+        timerId = setInterval(() => {
+            time--;
+            let m = Math.floor(time/60);
+            let s = time % 60;
+            document.getElementById('timer').innerText = `${m}:${s<10?'0':''}${s}`;
+            if(time <= 0) endGame("O tempo acabou. O silêncio te consumiu.");
+        }, 1000);
+    }
+
+    function validate() {
+        const inputs = document.querySelectorAll('.ans');
+        let rights = 0;
+        inputs.forEach(i => {
+            if(i.value.toLowerCase().trim() === i.dataset.correct) {
+                rights++;
+                pts += 10;
+            }
+        });
+
+        if(rights >= inputs.length * 0.8) {
+            pts += 100;
+            currentLvl++;
+            checkpoint = currentLvl;
+            localStorage.setItem('pts', pts);
+            localStorage.setItem('ckpt', checkpoint);
+            
+            if(currentLvl > 10) {
+                alert("VOCÊ ESCAPOU DO VAZIO!");
+                localStorage.clear();
+                location.reload();
+            } else {
+                startLevel();
+            }
+        } else {
+            endGame("Muitos erros. Eles ouviram você.");
+        }
+        updateUI();
+    }
+
+    function buy(type) {
+        if(type === 1 && pts >= 500) {
+            pts -= 500; skipActive = true; alert("Habilidade Ativada para o próximo nível!");
+        } else if(type === 2 && pts >= 800) {
+            pts -= 800; bonusTime = 40; alert("Tempo extra garantido!");
+        } else {
+            alert("Sem pontos suficientes.");
+        }
+        updateUI();
+    }
+
+    function endGame(msg) {
+        clearInterval(timerId);
+        document.getElementById('death-reason').innerText = msg;
+        showScreen('screen-over');
+    }
+
+    updateUI();
+</script>
+</body>
+</html>
